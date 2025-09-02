@@ -65,8 +65,9 @@ def download_file(base_path, file_name, date_range=None, folder=None):
         sys.stdout.write("\r[%s%s]" % ('#' * done, '.' * (50-done)) )    
         sys.stdout.flush()
 
-  except urllib.error.HTTPError:
+  except urllib.error.HTTPError as e:
     print("\nFile not found: {}".format(download_url))
+    print("HTTP Error: {}".format(e))
     pass
 
 def convert_to_date_object(d):
