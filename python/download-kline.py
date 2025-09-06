@@ -101,6 +101,7 @@ if __name__ == "__main__":
     else:
       symbols = args.symbols
       num_symbols = len(symbols)
+      print("fetching {} symbols from exchange".format(num_symbols))
 
     if args.dates:
       dates = args.dates

@@ -5,6 +5,7 @@ from datetime import *
 import urllib.request
 from argparse import ArgumentParser, RawTextHelpFormatter, ArgumentTypeError
 from enums import *
+from database import send_csv_to_questdb, write_metadata_file
 
 def get_destination_dir(file_url, folder=None):
   store_directory = os.environ.get('STORE_DIRECTORY')
@@ -70,6 +71,53 @@ def download_file(base_path, file_name, date_range=None, folder=None):
     print("HTTP Error: {}".format(e))
     pass
 
+def extract_file(base_path, file_name, folder=None):
+  if folder:
+    base_path = os.path.join(folder, base_path)
+  archive_path = get_destination_dir(os.path.join(base_path, file_name), folder)
+  if os.path.exists(archive_path):
+    print("\nExtracting file: {}".format(archive_path))
+    shutil.unpack_archive(archive_path, base_path)
+  else:
+    print("\nfile not found! {}".format(archive_path))
+
+def verify_checksum(base_path, archive_file_name, checksum_file_name, folder=None):
+  if folder:
+    base_path = os.path.join(folder, base_path)
+  checksum_file_path = get_destination_dir(os.path.join(base_path, checksum_file_name), folder)
+  archive_file_path = get_destination_dir(os.path.join(base_path, archive_file_name), folder)
+  if os.path.exists(checksum_file_path):
+    print("\nVerifying checksum: {}".format(checksum_file_path))
+    with open(checksum_file_path, 'r') as f:
+      checksum = f.read().strip().split()[0]
+      import hashlib
+      sha256_hash = hashlib.sha256()
+      with open(archive_file_path,"rb") as af:
+        for byte_block in iter(lambda: af.read(4096),b""):
+          sha256_hash.update(byte_block)
+        if sha256_hash.hexdigest() == checksum:
+          print("Checksum OK")
+          return True
+        else:
+          print("Checksum Failed!")
+          return False
+  else:
+    print("\nChecksum file not found! {}".format(checksum_file_path))
+    return False
+  # Fall back to default behavior
+  return False
+
+def import_file(base_path, file_name, folder=None, table=None, host=None, port=None):
+  if folder:
+    base_path = os.path.join(folder, base_path)
+  file_path = get_destination_dir(os.path.join(base_path, file_name), folder)
+  if os.path.exists(file_path):
+    print("\nImporting file: {}".format(file_path))
+    send_csv_to_questdb(file_path, table, host, port)
+    write_metadata_file(file_path)
+  else:
+    print("\nfile not found! {}".format(file_path))
+
 def convert_to_date_object(d):
   year, month, day = [int(x) for x in d.split('-')]
   date_obj = date(year, month, day)
@@ -113,17 +161,19 @@ def get_path(trading_type, market_data_type, time_period, symbol, interval=None)
     path = f'{trading_type_path}/{time_period}/{market_data_type}/{symbol.upper()}/'
   return path
 
-def get_parser(parser_type):
-  parser = ArgumentParser(description=("This is a script to download historical {} data").format(parser_type), formatter_class=RawTextHelpFormatter)
+def get_parser(parser_types):
+  if type(parser_types) is str:
+    parser_types = [parser_types]
+  parser = ArgumentParser(description=("This is a script to download historical {} data").format(parser_types), formatter_class=RawTextHelpFormatter)
   parser.add_argument(
       '-s', dest='symbols', nargs='+',
       help='Single symbol or multiple symbols separated by space')
   parser.add_argument(
       '-y', dest='years', default=YEARS, nargs='+', choices=YEARS,
-      help='Single year or multiple years separated by space\n-y 2019 2021 means to download {} from 2019 and 2021'.format(parser_type))
+      help='Single year or multiple years separated by space\n-y 2019 2021 means to download {} from 2019 and 2021'.format(parser_types))
   parser.add_argument(
       '-m', dest='months', default=MONTHS,  nargs='+', type=int, choices=MONTHS,
-      help='Single month or multiple months separated by space\n-m 2 12 means to download {} from feb and dec'.format(parser_type))
+      help='Single month or multiple months separated by space\n-m 2 12 means to download {} from feb and dec'.format(parser_types))
   parser.add_argument(
       '-d', dest='dates', nargs='+', type=match_date_regex,
       help='Date to download in [YYYY-MM-DD] format\nsingle date or multiple dates separated by space\ndownload from 2020-01-01 if no argument is parsed')
@@ -149,12 +199,20 @@ def get_parser(parser_type):
       '-t', dest='type', required=True, choices=TRADING_TYPE,
       help='Valid trading types: {}'.format(TRADING_TYPE))
 
-  if parser_type == 'klines':
+  if 'klines' in parser_types:
     parser.add_argument(
       '-i', dest='intervals', default=INTERVALS, nargs='+', choices=INTERVALS,
       help='single kline interval or multiple intervals separated by space\n-i 1m 1w means to download klines interval of 1minute and 1week')
-
+    
+  if 'questdb' in parser_types:
+    parser.add_argument(
+        '-host', dest='host', default=QUESTDB_DEFAULT_HOST,
+        help='Host address of the QuestDB instance')
+    parser.add_argument(
+        '-port', dest='port', default=QUESTDB_DEFAULT_PORT, type=int,
+        help='Port number of the QuestDB instance')
+    parser.add_argument(
+        '-force', dest='force', default=0, type=int, choices=[0, 1],
+        help='1 to force overwrite existing data, default 0')
 
   return parser
-
-

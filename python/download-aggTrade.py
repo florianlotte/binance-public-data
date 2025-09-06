@@ -7,9 +7,7 @@
   e.g. STORE_DIRECTORY=/data/ ./download-aggTrade.py
 
 """
-
 import sys
-from argparse import ArgumentParser, RawTextHelpFormatter, ArgumentTypeError
 from datetime import *
 import pandas as pd
 from enums import *
@@ -111,4 +109,4 @@ if __name__ == "__main__":
         download_monthly_aggTrades(args.type, symbols, num_symbols, args.years, args.months, args.startDate, args.endDate, args.folder, args.checksum)
     if args.skip_daily == 0:
       download_daily_aggTrades(args.type, symbols, num_symbols, dates, args.startDate, args.endDate, args.folder, args.checksum)
-    
+
